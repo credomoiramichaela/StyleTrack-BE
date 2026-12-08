@@ -47,7 +47,7 @@ public class ActivityLogService {
     public PageResponse<ActivityLogDto.Response> search(ActivityLog.Action action, Long actorUserId,
                                                          LocalDateTime from, LocalDateTime toExclusive,
                                                          Pageable pageable) {
-        var spec = ActivityLogSpecs.filter(action, actorUserId, from, toExclusive);
+        var spec = ActivityLogSpecs.filter(action, actorUserId, from, toExclusive, false);
         return PageResponse.of(repository.findAll(spec, pageable).map(ActivityLogDto.Response::from));
     }
 }

@@ -44,7 +44,7 @@ class BookingFlowIntegrationTest {
                 "name", "Haircut", "price", 500, "durationMinutes", 60, "homeServiceAvailable", true))
                 .andExpect(status().isCreated()));
         long stylistId = id(send(post("/api/stylists"), admin, Map.of(
-                "fullName", "Anna Reyes", "username", "anna", "password", "Stylist@123"))
+                "fullName", "Anna Reyes", "email", "anna@example.com", "username", "anna", "password", "Stylist@123"))
                 .andExpect(status().isCreated()));
         for (DayOfWeek day : DayOfWeek.values()) {
             send(post("/api/stylists/" + stylistId + "/schedules"), admin, Map.of(
@@ -166,7 +166,7 @@ class BookingFlowIntegrationTest {
                 "name", "Manicure", "price", 300, "durationMinutes", 45, "homeServiceAvailable", false))
                 .andExpect(status().isCreated()));
         long stylistId = id(send(post("/api/stylists"), admin, Map.of(
-                "fullName", "Marco Santos", "username", "marco", "password", "Stylist@123"))
+                "fullName", "Marco Santos", "email", "marco@example.com", "username", "marco", "password", "Stylist@123"))
                 .andExpect(status().isCreated()));
         for (DayOfWeek day : DayOfWeek.values()) {
             send(post("/api/stylists/" + stylistId + "/schedules"), admin, Map.of(

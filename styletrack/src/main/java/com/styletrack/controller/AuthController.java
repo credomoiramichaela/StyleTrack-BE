@@ -27,6 +27,16 @@ public class AuthController {
         return authService.login(request);
     }
 
+    @PostMapping("/login/verify-otp")
+    public AuthDto.LoginResponse verifyOtp(@Valid @RequestBody AuthDto.VerifyOtpRequest request) {
+        return authService.verifyOtp(request);
+    }
+
+    @PostMapping("/login/resend-otp")
+    public AuthDto.LoginResponse resendOtp(@Valid @RequestBody AuthDto.ResendOtpRequest request) {
+        return authService.resendOtp(request);
+    }
+
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public AuthDto.LoginResponse register(@Valid @RequestBody AuthDto.RegisterRequest request) {

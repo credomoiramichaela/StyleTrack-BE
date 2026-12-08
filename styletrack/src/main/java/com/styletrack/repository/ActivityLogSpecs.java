@@ -13,9 +13,10 @@ import java.util.List;
 public class ActivityLogSpecs {
 
     public Specification<ActivityLog> filter(ActivityLog.Action action, Long actorUserId,
-                                              LocalDateTime from, LocalDateTime toExclusive) {
+                                              LocalDateTime from, LocalDateTime toExclusive, boolean archived) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+            predicates.add(archived ? cb.isNotNull(root.get("archivedAt")) : cb.isNull(root.get("archivedAt")));
             if (action != null) {
                 predicates.add(cb.equal(root.get("action"), action));
             }

@@ -14,6 +14,8 @@ import lombok.Setter;
 import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 
+import java.time.LocalDateTime;
+
 /** An append-only security/admin audit trail, visible only to Super Admin via the Log Reports page. */
 @Entity
 @Table(name = "activity_logs", indexes = {
@@ -38,7 +40,16 @@ public class ActivityLog extends BaseEntity {
         ROLE_CHANGED,
         APPOINTMENT_ACCEPTED,
         APPOINTMENT_REJECTED,
-        APPOINTMENT_CANCELLED
+        APPOINTMENT_CANCELLED,
+        OTP_SENT,
+        OTP_FAILED,
+        ACCOUNT_LOCKED,
+        ACCOUNT_UNLOCKED,
+        CUSTOMER_ARCHIVED,
+        CUSTOMER_RESTORED,
+        PAYMENT_RECORDED,
+        PAYMENT_VERIFIED,
+        DATA_ARCHIVED
     }
 
     /** Null when the actor could not be identified (e.g. a failed login with an unknown username). */
@@ -58,4 +69,6 @@ public class ActivityLog extends BaseEntity {
 
     @Column(length = 1000)
     private String details;
+
+    private LocalDateTime archivedAt;
 }

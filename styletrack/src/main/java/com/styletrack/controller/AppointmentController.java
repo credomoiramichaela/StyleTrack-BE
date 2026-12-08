@@ -108,6 +108,13 @@ public class AppointmentController {
     @PutMapping("/{id}/payment")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public AppointmentDto.Response pay(@PathVariable Long id, @Valid @RequestBody AppointmentDto.PaymentRequest request) {
+        if (!"CASH".equalsIgnoreCase(request.getMethod())) throw new com.styletrack.exception.BusinessException("Digital payments are verified through PayMongo only");
         return appointmentService.markPaid(id, request);
+    }
+    /** Assigned freelance stylist only; mobile interface will be added separately. */
+    @PutMapping("/{id}/home-cash")
+    @PreAuthorize("hasRole('STYLIST')")
+    public AppointmentDto.Response homeCash(@PathVariable Long id) {
+        return appointmentService.markPaid(id, new AppointmentDto.PaymentRequest("CASH", null));
     }
 }

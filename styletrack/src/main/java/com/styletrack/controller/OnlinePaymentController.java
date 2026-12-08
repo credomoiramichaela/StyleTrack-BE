@@ -26,17 +26,33 @@ public class OnlinePaymentController {
 
     /** Latest 100 attempts, or every attempt for one booking. {@code status=NEEDS_REFUND} lists money to give back. */
     @GetMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','STYLIST')")
     public List<OnlinePaymentDto.StaffView> list(
             @RequestParam(required = false) OnlinePaymentStatus status,
             @RequestParam(required = false) Long appointmentId) {
         return onlinePaymentService.listForStaff(status, appointmentId);
     }
 
-    /** Owner only: confirms the refund was made in the PayMongo dashboard. */
-    @PutMapping("/{id}/refunded")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
-    public OnlinePaymentDto.StaffView markRefunded(@PathVariable Long id) {
-        return onlinePaymentService.markRefunded(id);
+    @GetMapping("/options")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','STYLIST')")
+    public OnlinePaymentDto.Options options() { return onlinePaymentService.options(); }
+
+    @org.springframework.web.bind.annotation.PostMapping("/appointments/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','STYLIST')")
+    public OnlinePaymentDto.Started start(@PathVariable Long id,
+            @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody OnlinePaymentDto.PayRequest request) {
+        return onlinePaymentService.start(id, request.getMethod());
     }
+
+    @GetMapping("/appointments/{id}/status")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','STYLIST')")
+    public OnlinePaymentDto.Status status(@PathVariable Long id) { return onlinePaymentService.status(id); }
+    @PutMapping("/appointments/{id}/cancel-test")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','STYLIST')")
+    public void cancelTest(@PathVariable Long id) { onlinePaymentService.cancelTestAttempt(id); }
+
+    @GetMapping("/mode")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','STYLIST')")
+    public java.util.Map<String, Boolean> mode() { return java.util.Map.of("mock", onlinePaymentService.mockMode()); }
+
 }

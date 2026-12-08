@@ -49,8 +49,9 @@ public class ReportService {
         long total = counts.values().stream().mapToLong(Long::longValue).sum();
         long completed = counts.get(AppointmentStatus.COMPLETED);
         BigDecimal revenue = NumberUtil.toBigDecimal(appointmentRepository.sumCompletedRevenue(s, e, ALL_STYLISTS));
-        BigDecimal average = completed == 0 ? BigDecimal.ZERO
-                : revenue.divide(BigDecimal.valueOf(completed), 2, RoundingMode.HALF_UP);
+        long paidCount = appointmentRepository.paymentsByMethod(s, e).stream().mapToLong(row -> NumberUtil.toLong(row[1])).sum();
+        BigDecimal average = paidCount == 0 ? BigDecimal.ZERO
+                : revenue.divide(BigDecimal.valueOf(paidCount), 2, RoundingMode.HALF_UP);
 
         return ReportDto.Summary.builder()
                 .from(start)

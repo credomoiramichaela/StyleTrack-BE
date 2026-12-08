@@ -16,11 +16,13 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     @Query("""
             select c from Customer c
-            where lower(c.fullName) like lower(concat('%', :q, '%'))
+            where c.active = :active
+              and (:kind = '' or (:kind = 'REGISTERED' and c.user is not null) or (:kind = 'GUEST' and c.user is null))
+              and (lower(c.fullName) like lower(concat('%', :q, '%'))
                or c.phone like concat('%', :q, '%')
-               or lower(coalesce(c.email, '')) like lower(concat('%', :q, '%'))
+               or lower(coalesce(c.email, '')) like lower(concat('%', :q, '%')))
             """)
-    Page<Customer> search(@Param("q") String q, Pageable pageable);
+    Page<Customer> search(@Param("q") String q, @Param("active") boolean active, @Param("kind") String kind, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Customer c where c.id = :id")
@@ -29,6 +31,8 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
     long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(LocalDateTime from, LocalDateTime to);
 
     long countByActiveTrue();
+
+    long countByActiveFalse();
 
     Optional<Customer> findByUserId(Long userId);
 

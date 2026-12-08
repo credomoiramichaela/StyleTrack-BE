@@ -42,11 +42,39 @@ public final class AuthDto {
         private String password;
     }
 
+    /** The second login step: the code emailed after a correct password. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class VerifyOtpRequest {
+        @NotBlank
+        private String challengeId;
+        @NotBlank
+        private String code;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ResendOtpRequest {
+        @NotBlank
+        private String challengeId;
+    }
+
+    /**
+     * Either a signed-in session (token and user), or, when otpRequired is true, a challenge to finish with
+     * POST /api/auth/login/verify-otp.
+     */
     @Data
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
     public static class LoginResponse {
+        private boolean otpRequired;
+        private String challengeId;
+        /** Masked address the code went to, e.g. j***@example.com. */
+        private String otpSentTo;
+        private Long otpExpiresInSeconds;
         private String token;
         @Builder.Default
         private String tokenType = "Bearer";

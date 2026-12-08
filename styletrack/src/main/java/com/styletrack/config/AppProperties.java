@@ -13,6 +13,10 @@ import java.util.List;
 public class AppProperties {
 
     private Jwt jwt = new Jwt();
+    private Otp otp = new Otp();
+    private Login login = new Login();
+    private Mail mail = new Mail();
+    private Archive archive = new Archive();
     private Loyalty loyalty = new Loyalty();
     private Booking booking = new Booking();
     private Cors cors = new Cors();
@@ -29,6 +33,37 @@ public class AppProperties {
     }
 
     @Data
+    public static class Otp {
+        private boolean enabled = true;
+        private int expiryMinutes = 5;
+        /** Wrong guesses before a code is thrown away. */
+        private int maxAttempts = 3;
+        private int resendCooldownSeconds = 60;
+    }
+
+    @Data
+    public static class Login {
+        /** Wrong passwords before an Admin or Stylist account locks. */
+        private int maxAttempts = 3;
+        private int lockMinutes = 15;
+    }
+
+    @Data
+    public static class Mail {
+        /** SMTP server, the same value as spring.mail.host. Empty means no mail can be sent. */
+        private String host = "";
+        private String from = "no-reply@styletrack.local";
+        /** Local development only: log login codes when no SMTP server is set. */
+        private boolean logOtp = false;
+    }
+
+    @Data
+    public static class Archive {
+        /** Finished records older than this move to the backlog. */
+        private int retentionMonths = 12;
+    }
+
+    @Data
     public static class Loyalty {
         /** One loyalty point is earned per this many pesos spent. */
         private int pesosPerPoint = 100;
@@ -40,6 +75,7 @@ public class AppProperties {
     @Data
     public static class Payment {
         /** Public URL of the salon's QR Ph code image, shown when recording a QR Ph payment. */
+        private String mode = "PAYMONGO";
         private String qrPhImageUrl = "";
         private String qrPhAccountName = "Jonathan Hair Studio";
     }
@@ -82,6 +118,8 @@ public class AppProperties {
     public static class Seed {
         private String adminUsername = "admin";
         private String adminPassword = "ChangeMe123!";
+        /** Where the owner's login codes go. */
+        private String adminEmail = "";
         private boolean demo = false;
     }
 }

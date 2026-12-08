@@ -8,6 +8,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -20,6 +21,10 @@ import java.util.List;
  * never has to be sent to PostgreSQL.
  */
 public interface AppointmentRepository extends JpaRepository<Appointment, Long>, JpaSpecificationExecutor<Appointment> {
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Appointment a where a.id = :id")
+    java.util.Optional<Appointment> lockForPayment(@Param("id") Long id);
 
     @Override
     @EntityGraph(attributePaths = {"customer", "stylist", "service"})
@@ -74,28 +79,28 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long>,
 
     @Query("""
             select coalesce(sum(a.totalAmount), 0) from Appointment a
-            where a.status = com.styletrack.entity.enums.AppointmentStatus.COMPLETED
-              and a.startTime >= :from and a.startTime < :to
+            where a.paymentStatus = com.styletrack.entity.enums.PaymentStatus.PAID
+              and a.paidAt >= :from and a.paidAt < :to
               and (:stylistId = 0L or a.stylist.id = :stylistId)
             """)
     Number sumCompletedRevenue(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
                                @Param("stylistId") Long stylistId);
 
     @Query("""
-            select cast(a.startTime as date), coalesce(sum(a.totalAmount), 0), count(a)
+            select cast(a.paidAt as date), coalesce(sum(a.totalAmount), 0), count(a)
             from Appointment a
-            where a.status = com.styletrack.entity.enums.AppointmentStatus.COMPLETED
-              and a.startTime >= :from and a.startTime < :to
-            group by cast(a.startTime as date)
-            order by cast(a.startTime as date)
+            where a.paymentStatus = com.styletrack.entity.enums.PaymentStatus.PAID
+              and a.paidAt >= :from and a.paidAt < :to
+            group by cast(a.paidAt as date)
+            order by cast(a.paidAt as date)
             """)
     List<Object[]> revenueByDay(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     @Query("""
             select a.service.id, a.service.name, count(a), coalesce(sum(a.totalAmount), 0)
             from Appointment a
-            where a.status = com.styletrack.entity.enums.AppointmentStatus.COMPLETED
-              and a.startTime >= :from and a.startTime < :to
+            where a.paymentStatus = com.styletrack.entity.enums.PaymentStatus.PAID
+              and a.paidAt >= :from and a.paidAt < :to
             group by a.service.id, a.service.name
             order by count(a) desc
             """)
@@ -104,8 +109,8 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long>,
     @Query("""
             select a.stylist.id, a.stylist.fullName, count(a), coalesce(sum(a.totalAmount), 0)
             from Appointment a
-            where a.status = com.styletrack.entity.enums.AppointmentStatus.COMPLETED
-              and a.startTime >= :from and a.startTime < :to
+            where a.paymentStatus = com.styletrack.entity.enums.PaymentStatus.PAID
+              and a.paidAt >= :from and a.paidAt < :to
             group by a.stylist.id, a.stylist.fullName
             order by coalesce(sum(a.totalAmount), 0) desc
             """)
@@ -146,4 +151,46 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long>,
     List<Object[]> outstanding();
 
     boolean existsByPaymentMethodAndPaymentReferenceAndIdNot(String paymentMethod, String paymentReference, Long id);
+
+    long countByArchivedAtIsNotNull();
+
+    /** A completed service that is still unpaid is money owed, so it stays live until it is settled. */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update Appointment a set a.archivedAt = :now
+            where a.archivedAt is null and a.endTime < :cutoff and a.updatedAt < :cutoff and a.status in :statuses
+              and (a.status <> com.styletrack.entity.enums.AppointmentStatus.COMPLETED
+                   or a.paymentStatus = com.styletrack.entity.enums.PaymentStatus.PAID)
+            """)
+    int archiveFinishedBefore(@Param("cutoff") LocalDateTime cutoff, @Param("now") LocalDateTime now,
+                              @Param("statuses") Collection<AppointmentStatus> statuses);
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update Appointment a set a.archivedAt = :now, a.customerHistoryArchived = true
+        where a.customer.id = :customerId and a.archivedAt is null
+          and a.endTime < :cutoff and a.updatedAt < :cutoff and a.status in :statuses
+          and (a.status <> com.styletrack.entity.enums.AppointmentStatus.COMPLETED
+               or a.paymentStatus = com.styletrack.entity.enums.PaymentStatus.PAID)
+        """)
+    int archiveCustomerHistory(@Param("customerId") Long customerId, @Param("cutoff") LocalDateTime cutoff,
+        @Param("now") LocalDateTime now, @Param("statuses") Collection<AppointmentStatus> statuses);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Appointment a set a.archivedAt = null, a.customerHistoryArchived = false where a.customer.id = :customerId and a.customerHistoryArchived = true and a.archivedAt is not null")
+    int restoreCustomerHistory(@Param("customerId") Long customerId);
+    @Query("""
+        select count(a) from Appointment a where a.customer.id = :customerId and a.archivedAt is null
+        and a.endTime < :cutoff and a.updatedAt < :cutoff and a.status in :statuses
+        and (a.status <> com.styletrack.entity.enums.AppointmentStatus.COMPLETED or a.paymentStatus = com.styletrack.entity.enums.PaymentStatus.PAID)
+        """)
+    long countEligibleCustomerHistory(@Param("customerId") Long customerId, @Param("cutoff") LocalDateTime cutoff, @Param("statuses") Collection<AppointmentStatus> statuses);
+
+    @Query("select count(a) from Appointment a where a.customer.id = :customerId and a.customerHistoryArchived = true and a.archivedAt is not null")
+    long countRestorableCustomerHistory(@Param("customerId") Long customerId);
+    @Query("""
+        select count(a) from Appointment a where a.archivedAt is null and a.endTime < :cutoff and a.updatedAt < :cutoff and a.status in :statuses
+              and (a.status <> com.styletrack.entity.enums.AppointmentStatus.COMPLETED
+                   or a.paymentStatus = com.styletrack.entity.enums.PaymentStatus.PAID)
+        """)
+    long countEligibleFinished(@Param("cutoff") LocalDateTime cutoff, @Param("statuses") Collection<AppointmentStatus> statuses);
 }

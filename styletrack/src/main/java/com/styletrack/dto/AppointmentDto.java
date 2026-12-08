@@ -96,6 +96,7 @@ public final class AppointmentDto {
         private String paymentReference;
         private LocalDateTime paidAt;
         private int pointsEarned;
+        private LocalDateTime archivedAt;
         private LocalDateTime createdAt;
 
         public static Response from(Appointment a) {
@@ -124,6 +125,7 @@ public final class AppointmentDto {
                     .paymentReference(a.getPaymentReference())
                     .paidAt(a.getPaidAt())
                     .pointsEarned(a.getPointsEarned())
+                    .archivedAt(a.getArchivedAt())
                     .createdAt(a.getCreatedAt())
                     .build();
         }

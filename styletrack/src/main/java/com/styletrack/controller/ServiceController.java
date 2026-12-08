@@ -40,15 +40,21 @@ public class ServiceController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public ServiceDto.Response create(@Valid @RequestBody ServiceDto.Request request) {
         return serviceCatalogService.create(request);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public ServiceDto.Response update(@PathVariable Long id, @Valid @RequestBody ServiceDto.Request request) {
         return serviceCatalogService.update(id, request);
+    }
+
+    @PutMapping("/{id}/reactivate")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public ServiceDto.Response reactivate(@PathVariable Long id) {
+        return serviceCatalogService.reactivate(id);
     }
 
     @DeleteMapping("/{id}")

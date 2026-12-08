@@ -55,15 +55,21 @@ public class StylistController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public StylistDto.Response create(@Valid @RequestBody StylistDto.Request request) {
         return stylistService.create(request);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public StylistDto.Response update(@PathVariable Long id, @Valid @RequestBody StylistDto.Request request) {
         return stylistService.update(id, request);
+    }
+
+    @PutMapping("/{id}/reactivate")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public StylistDto.Response reactivate(@PathVariable Long id) {
+        return stylistService.reactivate(id);
     }
 
     @DeleteMapping("/{id}")

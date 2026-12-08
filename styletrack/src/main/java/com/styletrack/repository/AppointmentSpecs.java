@@ -15,6 +15,14 @@ import java.util.List;
 @UtilityClass
 public class AppointmentSpecs {
 
+    public Specification<Appointment> notArchived() {
+        return (root, query, cb) -> cb.isNull(root.get("archivedAt"));
+    }
+
+    public Specification<Appointment> archived() {
+        return (root, query, cb) -> cb.isNotNull(root.get("archivedAt"));
+    }
+
     public Specification<Appointment> filter(Long stylistId, Long customerId, AppointmentStatus status,
                                              AppointmentType type, LocalDateTime from, LocalDateTime toExclusive) {
         return filter(stylistId, customerId, status, type, null, from, toExclusive);

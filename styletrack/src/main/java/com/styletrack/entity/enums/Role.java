@@ -7,5 +7,15 @@ public enum Role {
     ADMIN,
     STYLIST,
     /** A salon customer signed in from the mobile app. */
-    CUSTOMER
+    CUSTOMER;
+
+    /** Back-office logins need an emailed code on top of the password. */
+    public boolean requiresLoginOtp() {
+        return this != CUSTOMER;
+    }
+
+    /** The owner must never be locked out of their own system, and customers are outside this rule. */
+    public boolean locksOnFailedLogin() {
+        return this == ADMIN || this == STYLIST;
+    }
 }

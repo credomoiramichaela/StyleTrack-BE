@@ -1,3 +1,4 @@
+
 package com.styletrack.service;
 
 import com.styletrack.config.AppProperties;
@@ -14,6 +15,7 @@ import com.styletrack.entity.enums.AppointmentType;
 import com.styletrack.entity.enums.NotificationType;
 import com.styletrack.entity.enums.PaymentStatus;
 import com.styletrack.entity.enums.Role;
+import com.styletrack.entity.enums.StylistType;
 import com.styletrack.exception.BusinessException;
 import com.styletrack.exception.ResourceNotFoundException;
 import com.styletrack.repository.AppointmentRepository;
@@ -65,6 +67,7 @@ public class AppointmentService {
     private final CurrentUser currentUser;
     private final AppProperties appProperties;
     private final ActivityLogService activityLogService;
+    private final com.styletrack.repository.OnlinePaymentRepository onlinePaymentRepository;
 
     // ---------------------------------------------------------------- queries
 
@@ -80,7 +83,7 @@ public class AppointmentService {
         Long effectiveStylist = isStylist() ? currentUser.requireStylistId() : stylistId;
         var spec = AppointmentSpecs.filter(effectiveStylist, customerId, status, type, paymentStatus,
                 from == null ? null : from.atStartOfDay(),
-                to == null ? null : to.plusDays(1).atStartOfDay());
+                to == null ? null : to.plusDays(1).atStartOfDay()).and(AppointmentSpecs.notArchived());
         return PageResponse.of(appointmentRepository.findAll(spec, pageable).map(AppointmentDto.Response::from));
     }
 
@@ -151,6 +154,14 @@ public class AppointmentService {
         Appointment saved = appointmentRepository.save(appointment);
         log.info("Appointment {} created ({} {} for customer {})", saved.getId(), saved.getType(),
                 saved.getStatus(), customer.getId());
+        if (customerRequest || home) {
+            notificationService.notifyDesk(saved, NotificationType.BOOKING_REQUESTED, "New booking request", null);
+        }
+        if (saved.getStatus() == AppointmentStatus.ACCEPTED) {
+            notificationService.notifyBooking(saved, NotificationType.BOOKING_ACCEPTED, "Booking confirmed", null);
+        }
+        notificationService.notifyStylist(stylist, saved, NotificationType.BOOKING_REQUESTED,
+                customerRequest ? "A customer booked you" : "New booking assigned to you");
         return AppointmentDto.Response.from(saved);
     }
 
@@ -162,7 +173,8 @@ public class AppointmentService {
     /** A customer-initiated move always goes back to PENDING so the salon can confirm the new time. */
     @Transactional
     public AppointmentDto.Response reschedule(Long id, AppointmentDto.RescheduleRequest r, boolean byCustomer) {
-        Appointment appointment = find(id);
+        Appointment appointment = lockPaymentAppointment(id);
+        requireNoPendingPayment(id);
         requireStatus(appointment, ACTIVE, "Only pending or accepted appointments can be rescheduled");
 
         Stylist stylist = r.getStylistId() == null || r.getStylistId().equals(appointment.getStylist().getId())
@@ -177,6 +189,7 @@ public class AppointmentService {
         validateSlot(stylist, appointment.getType(), start, end, appointment.getId(),
                 appointment.getCustomer().getId());
 
+        Stylist previousStylist = appointment.getStylist();
         appointment.setStylist(stylist);
         appointment.setStartTime(start);
         appointment.setEndTime(end);
@@ -187,19 +200,29 @@ public class AppointmentService {
             notificationService.notifyBooking(appointment, NotificationType.BOOKING_RESCHEDULED,
                     "Your booking was moved", appointment.getStatus() == AppointmentStatus.PENDING
                             ? "It needs to be confirmed again." : null);
+        } else {
+            notificationService.notifyDesk(appointment, NotificationType.BOOKING_RESCHEDULED,
+                    "Customer moved a booking", "It needs to be confirmed again.");
+        }
+        notificationService.notifyStylist(stylist, appointment, NotificationType.BOOKING_RESCHEDULED, "Booking moved");
+        if (!previousStylist.getId().equals(stylist.getId())) {
+            notificationService.notifyStylist(previousStylist, appointment, NotificationType.BOOKING_RESCHEDULED,
+                    "Booking moved to another stylist");
         }
         return AppointmentDto.Response.from(appointment);
     }
 
     @Transactional
     public AppointmentDto.Response accept(Long id) {
-        Appointment appointment = find(id);
+        Appointment appointment = lockPaymentAppointment(id);
         assertStylistOwnsIfStylist(appointment);
         requireStatus(appointment, List.of(AppointmentStatus.PENDING), "Only pending bookings can be accepted");
+        validateSlot(lockActiveStylist(appointment.getStylist().getId()), appointment.getType(), appointment.getStartTime(), appointment.getEndTime(), appointment.getId(), appointment.getCustomer().getId());
         appointment.setStatus(AppointmentStatus.ACCEPTED);
         appointment.setRejectionReason(null);
         appointment.setSuggestedStylist(null);
         notificationService.notifyBooking(appointment, NotificationType.BOOKING_ACCEPTED, "Booking confirmed", null);
+        notificationService.notifyDesk(appointment, NotificationType.BOOKING_ACCEPTED, "Booking confirmed", null);
         activityLogService.record(ActivityLog.Action.APPOINTMENT_ACCEPTED, "Appointment", appointment.getId(), null);
         return AppointmentDto.Response.from(appointment);
     }
@@ -213,9 +236,10 @@ public class AppointmentService {
         appointment.setRejectionReason(r.getReason());
         appointment.setSuggestedStylist(r.getSuggestedStylistId() == null ? null
                 : stylistRepository.findById(r.getSuggestedStylistId())
-                        .orElseThrow(() -> new ResourceNotFoundException("Stylist", r.getSuggestedStylistId())));
+                .orElseThrow(() -> new ResourceNotFoundException("Stylist", r.getSuggestedStylistId())));
         notificationService.notifyBooking(appointment, NotificationType.BOOKING_REJECTED,
                 "Booking not accepted", "Reason: " + r.getReason());
+        notificationService.notifyDesk(appointment, NotificationType.BOOKING_REJECTED, "Booking not accepted", r.getReason());
         activityLogService.record(ActivityLog.Action.APPOINTMENT_REJECTED,
                 "Appointment", appointment.getId(), "Reason: " + r.getReason());
         return AppointmentDto.Response.from(appointment);
@@ -228,13 +252,19 @@ public class AppointmentService {
 
     @Transactional
     public AppointmentDto.Response cancel(Long id, boolean byCustomer) {
-        Appointment appointment = find(id);
+        Appointment appointment = lockPaymentAppointment(id);
+        requireNoPendingPayment(id);
         requireStatus(appointment, ACTIVE, "Only pending or accepted appointments can be cancelled");
         appointment.setStatus(AppointmentStatus.CANCELLED);
         if (!byCustomer) {
             notificationService.notifyBooking(appointment, NotificationType.BOOKING_CANCELLED,
                     "Your booking was cancelled", "Please contact the salon to rebook.");
+        } else {
+            notificationService.notifyDesk(appointment, NotificationType.BOOKING_CANCELLED,
+                    "Customer cancelled a booking", null);
         }
+        notificationService.notifyStylist(appointment.getStylist(), appointment, NotificationType.BOOKING_CANCELLED,
+                "Booking cancelled");
         activityLogService.record(ActivityLog.Action.APPOINTMENT_CANCELLED, "Appointment", appointment.getId(),
                 byCustomer ? "Cancelled by customer" : "Cancelled by staff");
         return AppointmentDto.Response.from(appointment);
@@ -255,7 +285,22 @@ public class AppointmentService {
 
     @Transactional
     public AppointmentDto.Response markPaid(Long id, AppointmentDto.PaymentRequest r) {
-        Appointment appointment = find(id);
+        Appointment appointment = appointmentRepository.lockForPayment(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Appointment", id));
+        if (appointment.getStatus() != AppointmentStatus.ACCEPTED && appointment.getStatus() != AppointmentStatus.COMPLETED) {
+            throw new BusinessException("Only accepted or completed appointments can be paid");
+        }
+        if ("CASH".equalsIgnoreCase(r.getMethod())) {
+            User actor = currentUser.get();
+            boolean desk = actor.getRole() == Role.SUPER_ADMIN || actor.getRole() == Role.ADMIN;
+            boolean freelance = actor.getRole() == Role.STYLIST && appointment.getType() == AppointmentType.HOME_SERVICE
+                    && appointment.getStylist().getStylistType() == StylistType.FREELANCE
+                    && appointment.getStylist().getId().equals(currentUser.requireStylistId());
+            if (!desk && !freelance) throw new BusinessException("Cash recording is not permitted", HttpStatus.FORBIDDEN);
+            if (onlinePaymentRepository.findByAppointmentIdOrderByIdDesc(id).stream().anyMatch(p -> p.getStatus() == com.styletrack.entity.enums.OnlinePaymentStatus.PENDING)) {
+                throw new BusinessException("An online payment is pending. Check its status first.", HttpStatus.CONFLICT);
+            }
+        }
         if (appointment.getStatus() == AppointmentStatus.CANCELLED
                 || appointment.getStatus() == AppointmentStatus.REJECTED) {
             throw new BusinessException("Cancelled or rejected appointments cannot be paid");
@@ -278,6 +323,11 @@ public class AppointmentService {
         appointment.setPaymentMethod(method);
         appointment.setPaymentReference(reference);
         appointment.setPaidAt(LocalDateTime.now());
+        if ("CASH".equals(method)) {
+            activityLogService.record(ActivityLog.Action.PAYMENT_RECORDED, "Appointment", id, "Cash received");
+        } else {
+            activityLogService.record(null, "PayMongo", ActivityLog.Action.PAYMENT_VERIFIED, "Appointment", id, method + " verified: " + reference);
+        }
         return AppointmentDto.Response.from(appointment);
     }
 
@@ -294,14 +344,30 @@ public class AppointmentService {
 
     private void validateSlot(Stylist stylist, AppointmentType type, LocalDateTime start, LocalDateTime end,
                               Long excludeId, Long customerId) {
+
+        // Restrict appointment assignments based on hairstylist type.
+        if (type == AppointmentType.HOME_SERVICE
+                && stylist.getStylistType() != StylistType.FREELANCE) {
+            throw new BusinessException(
+                    "Only freelance hairstylists can handle home-service appointments");
+        }
+
+        if (type == AppointmentType.SALON
+                && stylist.getStylistType() != StylistType.IN_HOUSE) {
+            throw new BusinessException(
+                    "Only in-house hairstylists can handle salon appointments");
+        }
+
         if (!start.toLocalDate().equals(end.toLocalDate())) {
             throw new BusinessException("An appointment must start and end on the same day");
         }
         boolean home = type == AppointmentType.HOME_SERVICE;
-        boolean insideShift = scheduleRepository
+        int allowance = home ? appProperties.getBooking().getTravelBufferMinutes() : 0;
+        LocalDateTime occupiedStart = start.minusMinutes(allowance), occupiedEnd = end.plusMinutes(allowance);
+        boolean insideShift = occupiedStart.toLocalDate().equals(start.toLocalDate()) && occupiedEnd.toLocalDate().equals(start.toLocalDate()) && scheduleRepository
                 .findByStylistIdAndDayOfWeek(stylist.getId(), start.getDayOfWeek()).stream()
-                .anyMatch(block -> !start.toLocalTime().isBefore(block.getStartTime())
-                        && !end.toLocalTime().isAfter(block.getEndTime())
+                .anyMatch(block -> !occupiedStart.toLocalTime().isBefore(block.getStartTime())
+                        && !occupiedEnd.toLocalTime().isAfter(block.getEndTime())
                         && (!home || block.isHomeServiceAvailable()));
         if (!insideShift) {
             throw new BusinessException("The stylist is not scheduled to work" + (home ? " home service" : "")
@@ -313,10 +379,10 @@ public class AppointmentService {
         LocalDateTime to = end;
         if (home) {
             int buffer = appProperties.getBooking().getTravelBufferMinutes();
-            from = start.minusMinutes(buffer);
-            to = end.plusMinutes(buffer);
+            from = start.minusMinutes(2L * buffer);
+            to = end.plusMinutes(2L * buffer);
         }
-        if (appointmentRepository.existsStylistOverlap(stylist.getId(), ACTIVE, from, to, exclude)) {
+        if (appointmentRepository.existsStylistOverlap(stylist.getId(), List.of(AppointmentStatus.PENDING, AppointmentStatus.ACCEPTED, AppointmentStatus.COMPLETED), from, to, exclude)) {
             throw new BusinessException("The stylist already has a booking that overlaps this time"
                     + (home ? " (including travel buffer)" : ""), HttpStatus.CONFLICT);
         }
@@ -354,6 +420,18 @@ public class AppointmentService {
         User owner = appointment.getStylist().getUser();
         if (owner == null || !owner.getId().equals(me.getId())) {
             throw new BusinessException("You can only manage your own appointments", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private Appointment lockPaymentAppointment(Long id) {
+        return appointmentRepository.lockForPayment(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Appointment", id));
+    }
+
+    private void requireNoPendingPayment(Long id) {
+        if (onlinePaymentRepository.findByAppointmentIdOrderByIdDesc(id).stream()
+                .anyMatch(p -> p.getStatus() == com.styletrack.entity.enums.OnlinePaymentStatus.PENDING)) {
+            throw new BusinessException("An online payment is pending. Check its status first.", HttpStatus.CONFLICT);
         }
     }
 

@@ -15,6 +15,17 @@ spring:
       hibernate:
         jdbc:
           time_zone: ${APP_TIMEZONE:Asia/Manila}
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:true}
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -34,6 +45,10 @@ server:
     include-stacktrace: never
 
 management:
+  health:
+    # a slow or unset mail server must not mark the API as down
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -52,11 +67,30 @@ styletrack:
     # Must be at least 32 characters. Override with JWT_SECRET in every real deployment.
     secret: ${JWT_SECRET:dev-only-secret-please-change-dev-only-secret-please-change}
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:480}
+  otp:
+    # Emailed login codes for Super Admin, Admin and Stylist. Customers are not affected.
+    enabled: ${OTP_ENABLED:true}
+    expiry-minutes: ${OTP_EXPIRY_MINUTES:5}
+    max-attempts: ${OTP_MAX_ATTEMPTS:3}
+    resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS:60}
+  login:
+    # Wrong passwords before an Admin or Stylist account locks. Super Admin is exempt.
+    max-attempts: ${LOGIN_MAX_ATTEMPTS:3}
+    lock-minutes: ${LOGIN_LOCK_MINUTES:15}
+  mail:
+    host: ${MAIL_HOST:}
+    from: ${MAIL_FROM:no-reply@styletrack.local}
+    # With no MAIL_HOST, write login codes to the log instead. Switched off by the prod profile.
+    log-otp: ${MAIL_LOG_OTP:true}
+  archive:
+    retention-months: ${ARCHIVE_RETENTION_MONTHS:12}
+    cron: ${ARCHIVE_CRON:0 0 2 * * *}
   loyalty:
     pesos-per-point: ${LOYALTY_PESOS_PER_POINT:100}
     silver-visits: ${LOYALTY_SILVER_VISITS:5}
     gold-visits: ${LOYALTY_GOLD_VISITS:10}
   payment:
+    mode: ${PAYMENT_MODE:PAYMONGO}
     qr-ph-image-url: ${QRPH_IMAGE_URL:}
     qr-ph-account-name: ${QRPH_ACCOUNT_NAME:Jonathan Hair Studio}
   public-url: ${APP_PUBLIC_URL:http://localhost:8080}
@@ -74,4 +108,5 @@ styletrack:
   seed:
     admin-username: ${ADMIN_USERNAME:admin}
     admin-password: ${ADMIN_PASSWORD:ChangeMe123!}
+    admin-email: ${ADMIN_EMAIL:}
     demo: ${SEED_DEMO:false}

@@ -108,4 +108,10 @@ public class Appointment extends BaseEntity {
     @Builder.Default
     @Column(nullable = false)
     private int pointsEarned = 0;
+
+    /** Set once a finished booking has passed the retention period; it then leaves the day-to-day lists. */
+    private LocalDateTime archivedAt;
+
+    /** Distinguishes restorable customer-history archives from general archives. */
+    private Boolean customerHistoryArchived;
 }

@@ -15,6 +15,8 @@ import lombok.Setter;
 import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "users")
 @Getter
@@ -48,4 +50,18 @@ public class User extends BaseEntity {
     @Builder.Default
     @Column(nullable = false)
     private boolean active = true;
+
+    /** Wrong passwords since the last successful login. */
+    @Builder.Default
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int failedLoginAttempts = 0;
+
+    private LocalDateTime lockedUntil;
+    private String resetCodeHash;
+    private LocalDateTime resetExpiresAt;
+    private LocalDateTime resetSentAt;
+    private Integer resetAttempts;
+
+    /** Set once an inactive staff account has been in the backlog; such accounts leave the Users list. */
+    private LocalDateTime archivedAt;
 }

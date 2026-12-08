@@ -1,6 +1,7 @@
 package com.styletrack.dto;
 
 import com.styletrack.entity.Customer;
+import com.styletrack.entity.CustomerArchiveRecord;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -69,9 +70,12 @@ public final class CustomerDto {
         /** REGULAR, SILVER or GOLD - set by the service layer from the configured visit thresholds. */
         private String tier;
         private boolean active;
+        private boolean archiveEligible;
+        private boolean historyRestorable;
         /** True when the customer has a mobile-app login. */
         private boolean hasAppAccount;
         private LocalDateTime createdAt;
+        private LocalDateTime archivedAt;
 
         public static Response from(Customer c) {
             return Response.builder()
@@ -87,6 +91,44 @@ public final class CustomerDto {
                     .active(c.isActive())
                     .hasAppAccount(c.getUser() != null)
                     .createdAt(c.getCreatedAt())
+                    .archivedAt(c.getArchivedAt())
+                    .build();
+        }
+    }
+
+    /** One line of the backtrack of deleted and restored customers. */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ArchiveRecordResponse {
+        private Long id;
+        private Long customerId;
+        private CustomerArchiveRecord.Action action;
+        private LocalDateTime createdAt;
+        private Long performedByUserId;
+        private String performedByName;
+        private String reason;
+        private String customerName;
+        private String customerPhone;
+        private String customerEmail;
+        private int loyaltyPoints;
+        private int completedVisits;
+
+        public static ArchiveRecordResponse from(CustomerArchiveRecord r) {
+            return ArchiveRecordResponse.builder()
+                    .id(r.getId())
+                    .customerId(r.getCustomerId())
+                    .action(r.getAction())
+                    .createdAt(r.getCreatedAt())
+                    .performedByUserId(r.getPerformedByUserId())
+                    .performedByName(r.getPerformedByName())
+                    .reason(r.getReason())
+                    .customerName(r.getCustomerName())
+                    .customerPhone(r.getCustomerPhone())
+                    .customerEmail(r.getCustomerEmail())
+                    .loyaltyPoints(r.getLoyaltyPoints())
+                    .completedVisits(r.getCompletedVisits())
                     .build();
         }
     }

@@ -25,9 +25,13 @@ public class ScheduleService {
     private final StylistScheduleRepository scheduleRepository;
     private final StylistRepository stylistRepository;
     private final CurrentUser currentUser;
+    private final com.styletrack.repository.AppointmentRepository appointmentRepository;
 
     public List<ScheduleDto.Response> list(Long stylistId) {
-        findStylist(stylistId);
+        Stylist stylist = findStylist(stylistId);
+        User actor = currentUser.get();
+        if (actor.getRole() == Role.STYLIST && (stylist.getUser() == null || !stylist.getUser().getId().equals(actor.getId())))
+            throw new BusinessException("You may only view your own schedule", HttpStatus.FORBIDDEN);
         return scheduleRepository.findByStylistIdOrderByDayOfWeekAscStartTimeAsc(stylistId).stream()
                 .map(ScheduleDto.Response::from).toList();
     }
@@ -47,6 +51,7 @@ public class ScheduleService {
         StylistSchedule schedule = findSchedule(stylistId, scheduleId);
         assertCanEdit(schedule.getStylist());
         validate(stylistId, r, scheduleId);
+        assertBookingsCovered(stylistId, scheduleId, r);
         apply(schedule, r);
         return ScheduleDto.Response.from(schedule);
     }
@@ -55,6 +60,7 @@ public class ScheduleService {
     public void delete(Long stylistId, Long scheduleId) {
         StylistSchedule schedule = findSchedule(stylistId, scheduleId);
         assertCanEdit(schedule.getStylist());
+        assertBookingsCovered(stylistId, scheduleId, null);
         scheduleRepository.delete(schedule);
     }
 
@@ -74,13 +80,30 @@ public class ScheduleService {
     /** Admins manage any schedule; a stylist can manage only their own. */
     private void assertCanEdit(Stylist stylist) {
         User me = currentUser.get();
-        if (me.getRole() == Role.SUPER_ADMIN) {
+        if (me.getRole() == Role.SUPER_ADMIN || me.getRole() == Role.ADMIN) {
             return;
         }
-        boolean own = me.getRole() == Role.STYLIST && stylist.getUser() != null
+        boolean own = (me.getRole() == Role.STYLIST && stylist.getStylistType() == com.styletrack.entity.enums.StylistType.FREELANCE) && stylist.getUser() != null
                 && stylist.getUser().getId().equals(me.getId());
         if (!own) {
             throw new BusinessException("You are not allowed to change this schedule", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private void assertBookingsCovered(Long stylistId, Long excludeId, ScheduleDto.Request replacement) {
+        var blocks = scheduleRepository.findByStylistIdOrderByDayOfWeekAscStartTimeAsc(stylistId);
+        var bookings = appointmentRepository.findAll((root, query, cb) -> cb.and(
+                cb.equal(root.get("stylist").get("id"), stylistId),
+                cb.equal(root.get("status"), com.styletrack.entity.enums.AppointmentStatus.ACCEPTED),
+                cb.greaterThan(root.<java.time.LocalDateTime>get("endTime"), java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Manila")))));
+        for (var a : bookings) {
+            var day = a.getStartTime().getDayOfWeek();
+            var start = a.getStartTime().toLocalTime();
+            var end = a.getEndTime().toLocalTime();
+            boolean covered = a.getStartTime().toLocalDate().equals(a.getEndTime().toLocalDate()) &&
+                (blocks.stream().filter(b -> !b.getId().equals(excludeId)).anyMatch(b -> b.getDayOfWeek() == day && !start.isBefore(b.getStartTime()) && !end.isAfter(b.getEndTime()))
+                || (replacement != null && replacement.getDayOfWeek() == day && !start.isBefore(replacement.getStartTime()) && !end.isAfter(replacement.getEndTime())));
+            if (!covered) throw new BusinessException("Schedule change conflicts with an accepted appointment. Reschedule or reassign it first.", HttpStatus.CONFLICT);
         }
     }
 
@@ -88,7 +111,7 @@ public class ScheduleService {
         schedule.setDayOfWeek(r.getDayOfWeek());
         schedule.setStartTime(r.getStartTime());
         schedule.setEndTime(r.getEndTime());
-        schedule.setHomeServiceAvailable(r.isHomeServiceAvailable());
+        schedule.setHomeServiceAvailable(schedule.getStylist().getStylistType() == com.styletrack.entity.enums.StylistType.FREELANCE);
     }
 
     private Stylist findStylist(Long id) {

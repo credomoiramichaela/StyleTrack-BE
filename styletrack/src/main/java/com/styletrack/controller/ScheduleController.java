@@ -36,13 +36,13 @@ public class ScheduleController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','STYLIST')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','STYLIST')")
     public ScheduleDto.Response create(@PathVariable Long stylistId, @Valid @RequestBody ScheduleDto.Request request) {
         return scheduleService.create(stylistId, request);
     }
 
     @PutMapping("/{scheduleId}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','STYLIST')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','STYLIST')")
     public ScheduleDto.Response update(@PathVariable Long stylistId, @PathVariable Long scheduleId,
                                        @Valid @RequestBody ScheduleDto.Request request) {
         return scheduleService.update(stylistId, scheduleId, request);
@@ -50,7 +50,7 @@ public class ScheduleController {
 
     @DeleteMapping("/{scheduleId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','STYLIST')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','STYLIST')")
     public void delete(@PathVariable Long stylistId, @PathVariable Long scheduleId) {
         scheduleService.delete(stylistId, scheduleId);
     }

@@ -19,7 +19,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/reports")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+@PreAuthorize("hasRole('SUPER_ADMIN')")
 public class ReportController {
 
     private final ReportService reportService;

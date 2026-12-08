@@ -1,3 +1,4 @@
+
 services:
   db:
     image: postgres:16-alpine
@@ -7,6 +8,9 @@ services:
       POSTGRES_DB: ${DB_NAME:-styletrack}
       POSTGRES_USER: ${DB_USERNAME:-styletrack}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    ports:
+      # for pgAdmin/DBeaver on this machine
+      - "127.0.0.1:${DB_HOST_PORT:-5433}:5432"
     volumes:
       - styletrack-data:/var/lib/postgresql/data
     healthcheck:
@@ -23,25 +27,40 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "${PORT:-8080}:8082"
+      - "8080:8080"
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      PORT: 8080
       DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-styletrack}
       DB_USERNAME: ${DB_USERNAME:-styletrack}
       DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (min 32 chars) in .env}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      OTP_ENABLED: ${OTP_ENABLED:-true}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@styletrack.local}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-3}
+      LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
+      ARCHIVE_RETENTION_MONTHS: ${ARCHIVE_RETENTION_MONTHS:-12}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:4200,http://localhost:5173}
-      SEED_DEMO: ${SEED_DEMO:-false}
+      SEED_DEMO: ${SEED_DEMO:-true}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
       APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Manila}
       QRPH_IMAGE_URL: ${QRPH_IMAGE_URL:-}
       QRPH_ACCOUNT_NAME: ${QRPH_ACCOUNT_NAME:-Jonathan Hair Studio}
       LOYALTY_SILVER_VISITS: ${LOYALTY_SILVER_VISITS:-5}
       LOYALTY_GOLD_VISITS: ${LOYALTY_GOLD_VISITS:-10}
+
+      # Payment configuration
+      PAYMENT_MODE: ${PAYMENT_MODE:-PAYMONGO}
       PAYMONGO_SECRET_KEY: ${PAYMONGO_SECRET_KEY:-}
       PAYMONGO_WEBHOOK_SECRET: ${PAYMONGO_WEBHOOK_SECRET:-}
+      PAYMONGO_QR_EXPIRY_SECONDS: ${PAYMONGO_QR_EXPIRY_SECONDS:-1800}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}
 
 volumes:

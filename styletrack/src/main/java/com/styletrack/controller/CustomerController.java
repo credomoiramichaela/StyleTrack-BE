@@ -35,8 +35,27 @@ public class CustomerController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','STYLIST')")
     public PageResponse<CustomerDto.Response> search(
             @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "") String kind,
             @PageableDefault(size = 20, sort = "fullName", direction = Sort.Direction.ASC) Pageable pageable) {
-        return customerService.search(q, pageable);
+        return customerService.search(q, kind, pageable);
+    }
+
+    /** Deleted customers, kept in the archive. Undo with PUT /{id}/reactivate. */
+    @GetMapping("/archived")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public PageResponse<CustomerDto.Response> archived(
+            @RequestParam(required = false) String q,
+            @PageableDefault(size = 20, sort = "fullName", direction = Sort.Direction.ASC) Pageable pageable) {
+        return customerService.searchArchived(q, pageable);
+    }
+
+    /** Backtrack of every customer deletion and restore. */
+    @GetMapping("/archive-records")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public PageResponse<CustomerDto.ArchiveRecordResponse> archiveRecords(
+            @RequestParam(required = false) Long customerId,
+            @PageableDefault(size = 25, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return customerService.archiveRecords(customerId, pageable);
     }
 
     @GetMapping("/{id}")
@@ -68,22 +87,22 @@ public class CustomerController {
 
     @PostMapping("/{id}/app-account")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    @PreAuthorize("denyAll()")
     public CustomerDto.AppAccountResponse createAppAccount(@PathVariable Long id,
                                                            @Valid @RequestBody CustomerDto.AppAccountRequest request) {
         return customerService.createAppAccount(id, request);
     }
 
     @PutMapping("/{id}/reactivate")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public CustomerDto.Response reactivate(@PathVariable Long id) {
-        return customerService.reactivate(id);
+        return customerService.restore(id);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
-    public void deactivate(@PathVariable Long id) {
-        customerService.deactivate(id);
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    public void archive(@PathVariable Long id, @RequestParam(required = false) String reason) {
+        customerService.archive(id, reason);
     }
 }

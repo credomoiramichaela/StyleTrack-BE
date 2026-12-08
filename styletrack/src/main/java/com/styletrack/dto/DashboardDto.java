@@ -18,6 +18,7 @@ public final class DashboardDto {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class Response {
+        private int travelBufferMinutes;
         private long todayAppointments;
         private long pendingBookings;
         private long pendingHomeServiceBookings;

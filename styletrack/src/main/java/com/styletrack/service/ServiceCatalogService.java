@@ -37,13 +37,16 @@ public class ServiceCatalogService {
         }
         ServiceItem item = ServiceItem.builder().build();
         apply(item, r);
+        item.setActive(true);
         return ServiceDto.Response.from(serviceRepository.save(item));
     }
 
     @Transactional
     public ServiceDto.Response update(Long id, ServiceDto.Request r) {
         ServiceItem item = find(id);
+        boolean active = item.isActive();
         apply(item, r);
+        item.setActive(active);
         return ServiceDto.Response.from(item);
     }
 
@@ -53,6 +56,13 @@ public class ServiceCatalogService {
         find(id).setActive(false);
     }
 
+    @Transactional
+    public ServiceDto.Response reactivate(Long id) {
+        ServiceItem item = find(id);
+        item.setActive(true);
+        return ServiceDto.Response.from(item);
+    }
+
     private ServiceItem find(Long id) {
         return serviceRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Service", id));
     }
@@ -60,7 +70,7 @@ public class ServiceCatalogService {
     private void apply(ServiceItem item, ServiceDto.Request r) {
         item.setName(r.getName().trim());
         item.setDescription(r.getDescription());
-        item.setCategory(r.getCategory());
+        if (r.getCategory() != null) item.setCategory(r.getCategory());
         item.setPrice(r.getPrice());
         item.setDurationMinutes(r.getDurationMinutes());
         item.setHomeServiceAvailable(r.isHomeServiceAvailable());

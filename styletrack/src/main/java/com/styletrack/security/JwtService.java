@@ -34,12 +34,13 @@ public class JwtService {
         this.key = Keys.hmacShaKeyFor(bytes);
     }
 
-    public String generateToken(String username, Role role) {
+    public String generateToken(String username, Role role, String passwordHash) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + getExpirationSeconds() * 1000);
         return Jwts.builder()
                 .subject(username)
                 .claim("role", role.name())
+                .claim("credential", credential(passwordHash))
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(key)
@@ -56,6 +57,14 @@ public class JwtService {
         }
     }
 
+    private String credential(String hash) {
+        try { return java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(hash.getBytes(StandardCharsets.UTF_8))); }
+        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+    public boolean matchesCredential(String token, String hash) {
+        try { return credential(hash).equals(Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().get("credential", String.class)); }
+        catch (JwtException | IllegalArgumentException e) { return false; }
+    }
     public long getExpirationSeconds() {
         return Duration.ofMinutes(appProperties.getJwt().getExpirationMinutes()).toSeconds();
     }

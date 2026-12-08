@@ -11,6 +11,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
 public final class UserDto {
 
     private UserDto() {
@@ -33,6 +35,9 @@ public final class UserDto {
         private String phone;
         @NotNull
         private Role role;
+        private Boolean hairstylist;
+        @Size(max = 120)
+        private String specialization;
     }
 
     @Data
@@ -71,6 +76,9 @@ public final class UserDto {
         private String phone;
         private Role role;
         private boolean active;
+        private boolean locked;
+        private Long stylistId;
+        private LocalDateTime archivedAt;
 
         public static Response from(User u) {
             return Response.builder()
@@ -81,6 +89,8 @@ public final class UserDto {
                     .phone(u.getPhone())
                     .role(u.getRole())
                     .active(u.isActive())
+                    .locked(u.getLockedUntil() != null && u.getLockedUntil().isAfter(LocalDateTime.now()))
+                    .archivedAt(u.getArchivedAt())
                     .build();
         }
     }

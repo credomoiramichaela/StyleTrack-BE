@@ -1,5 +1,7 @@
 package com.styletrack.config;
 
+import com.styletrack.entity.ActivityLog;
+import com.styletrack.entity.enums.NotificationType;
 import com.styletrack.entity.enums.OnlinePaymentStatus;
 import com.styletrack.entity.enums.Role;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +37,9 @@ public class StatusConstraintSync implements ApplicationRunner {
 
     private static final List<EnumConstraint> CONSTRAINTS = List.of(
             new EnumConstraint("online_payments", "status", OnlinePaymentStatus.class),
-            new EnumConstraint("users", "role", Role.class));
+            new EnumConstraint("users", "role", Role.class),
+            new EnumConstraint("activity_logs", "action", ActivityLog.Action.class),
+            new EnumConstraint("notifications", "type", NotificationType.class));
 
     private final JdbcTemplate jdbc;
 
@@ -52,6 +56,7 @@ public class StatusConstraintSync implements ApplicationRunner {
         }
         migrateRenamedRoles();
         CONSTRAINTS.forEach(this::sync);
+        jdbc.update("UPDATE stylist_schedules ss SET home_service_available = (s.stylist_type = 'FREELANCE') FROM stylists s WHERE ss.stylist_id = s.id AND ss.home_service_available IS DISTINCT FROM (s.stylist_type = 'FREELANCE')");
     }
 
     /**
@@ -59,11 +64,15 @@ public class StatusConstraintSync implements ApplicationRunner {
      * {@code users_role_check} constraint (from before this rename) only allows the old value set, so it must be
      * dropped first or the UPDATE to 'SUPER_ADMIN' would itself violate it; {@link #sync} adds the new constraint
      * back afterward once the data matches it. Order matters: SUPER_ADMIN first, so the second statement doesn't
-     * re-touch rows just renamed by the first. Naturally idempotent — once migrated, no row matches the old values
-     * again.
+     * re-touch rows just renamed by the first. 'ADMIN' is a valid role after the rename too, so this may only run on
+     * a database from before it: one with no SUPER_ADMIN yet. Running it again would turn every Admin into an owner.
      */
     private void migrateRenamedRoles() {
         try {
+            Long owners = jdbc.queryForObject("SELECT count(*) FROM users WHERE role = 'SUPER_ADMIN'", Long.class);
+            if (owners != null && owners > 0) {
+                return;
+            }
             jdbc.execute("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check");
             int toSuperAdmin = jdbc.update("UPDATE users SET role = 'SUPER_ADMIN' WHERE role = 'ADMIN'");
             int toAdmin = jdbc.update("UPDATE users SET role = 'ADMIN' WHERE role = 'STAFF'");

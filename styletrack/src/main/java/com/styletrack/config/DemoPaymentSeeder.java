@@ -91,24 +91,7 @@ public class DemoPaymentSeeder {
         attempt(a5, "QRPH", "demo_pi_0005b", OnlinePaymentStatus.PAID, "demo_pay_0005", now.minusDays(1).plusHours(1),
                 now.minusDays(1).plusHours(2), null);
 
-        // 6. Customer paid after the booking was cancelled: the salon owes a refund
-        Appointment a6 = booking(juan, anna, haircut, now.plusDays(3), AppointmentStatus.CANCELLED);
-        attempt(a6, "QRPH", "demo_pi_0006", OnlinePaymentStatus.NEEDS_REFUND, "demo_pay_0006", now.minusHours(6),
-                now.minusHours(5), null);
-
-        // 7. Staff recorded cash while the customer was also paying online: the online payment needs a refund
-        Appointment a7 = booking(maria, marco, haircut, now.minusHours(4), AppointmentStatus.COMPLETED);
-        markPaid(a7, "CASH", null, now.minusHours(3));
-        attempt(a7, "GCASH", "demo_pi_0007", OnlinePaymentStatus.NEEDS_REFUND, "demo_pay_0007", now.minusHours(4),
-                now.minusHours(3), null);
-
-        // 8. A refund that has already been handled
-        Appointment a8 = booking(juan, marco, mani, now.minusDays(5), AppointmentStatus.COMPLETED);
-        markPaid(a8, "CASH", null, now.minusDays(5).plusHours(1));
-        attempt(a8, "QRPH", "demo_pi_0008", OnlinePaymentStatus.REFUNDED, "demo_pay_0008", now.minusDays(5),
-                now.minusDays(5).plusMinutes(50), null);
-
-        log.info("Demo online payments loaded: 8 bookings in the states PAID, PENDING, EXPIRED, FAILED, NEEDS_REFUND, REFUNDED.");
+        log.info("Demo online payments loaded: 5 bookings.");
     }
 
     private static ServiceItem service(List<ServiceItem> all, String name) {

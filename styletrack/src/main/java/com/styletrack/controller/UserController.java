@@ -49,10 +49,12 @@ public class UserController {
         return userService.update(id, request);
     }
 
-    @PutMapping("/{id}/password")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void changePassword(@PathVariable Long id, @Valid @RequestBody UserDto.PasswordRequest request) {
-        userService.changePassword(id, request);
+    @PostMapping("/{id}/hairstylist")
+    public UserDto.Response enableHairstylist(@PathVariable Long id) { return userService.enableHairstylist(id); }
+
+    @PutMapping("/{id}/unlock")
+    public UserDto.Response unlock(@PathVariable Long id) {
+        return userService.unlock(id);
     }
 
     @DeleteMapping("/{id}")

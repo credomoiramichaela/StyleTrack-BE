@@ -16,6 +16,7 @@ import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "customers")
@@ -63,4 +64,7 @@ public class Customer extends BaseEntity {
     @Builder.Default
     @Column(nullable = false)
     private boolean active = true;
+
+    /** When the customer was deleted. Null for customers deleted before this was tracked. */
+    private LocalDateTime archivedAt;
 }

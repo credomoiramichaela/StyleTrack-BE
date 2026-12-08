@@ -26,6 +26,7 @@ public final class ActivityLogDto {
         private String targetType;
         private Long targetId;
         private String details;
+        private LocalDateTime archivedAt;
 
         public static Response from(ActivityLog a) {
             return Response.builder()
@@ -37,6 +38,7 @@ public final class ActivityLogDto {
                     .targetType(a.getTargetType())
                     .targetId(a.getTargetId())
                     .details(a.getDetails())
+                    .archivedAt(a.getArchivedAt())
                     .build();
         }
     }

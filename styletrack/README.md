@@ -28,6 +28,12 @@ Tables are created/updated automatically (`DDL_AUTO=update`). For stricter contr
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL (JDBC URL, e.g. `jdbc:postgresql://host:5432/db`) | localhost dev values |
 | `JWT_SECRET` | token signing key, **32+ chars** (required in `prod`) | dev-only value |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | first owner account, created on an empty DB | `admin` / `ChangeMe123!` |
+| `ADMIN_EMAIL` | the owner's address for login codes; also filled in on an existing owner account that has none | empty |
+| `OTP_ENABLED` | emailed login codes for Super Admin, Admin and Stylist | `true` |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | SMTP server for login codes. Without `MAIL_HOST`, codes are logged in dev and logins needing one fail in `prod` | port `587` |
+| `OTP_EXPIRY_MINUTES` / `OTP_MAX_ATTEMPTS` / `OTP_RESEND_COOLDOWN_SECONDS` | code lifetime, wrong guesses per code, wait between resends | `5` / `3` / `60` |
+| `LOGIN_MAX_ATTEMPTS` / `LOGIN_LOCK_MINUTES` | wrong passwords before an Admin or Stylist locks, and for how long | `3` / `15` |
+| `ARCHIVE_RETENTION_MONTHS` / `ARCHIVE_CRON` | age at which finished records are archived, and when the job runs | `12` / `0 0 2 * * *` |
 | `SEED_DEMO` | load demo staff, stylists, services, customers | `false` |
 | `CORS_ALLOWED_ORIGINS` | comma-separated web front-end origins | localhost 3000/4200/5173 |
 | `LOYALTY_PESOS_PER_POINT` | 1 point per this many pesos spent | `100` |
@@ -40,8 +46,81 @@ Tables are created/updated automatically (`DDL_AUTO=update`). For stricter contr
 Demo logins (only when `SEED_DEMO=true`): `staff1 / Staff@12345`, `stylist1` and `stylist2` / `Stylist@12345`.
 PaaS hosts (Render, Railway…) work too: set `SPRING_PROFILES_ACTIVE=prod`, the DB/JWT/admin variables, and `PORT` is honoured.
 
+## Set up email login codes (OTP)
+Super Admin, Admin and Stylist accounts get a 6-digit code by email when they log in. These steps set that up with
+Gmail for local development.
+
+**Step 1: Turn on 2-Step Verification.** Sign in to the Gmail account that will send the codes, open
+<https://myaccount.google.com/signinoptions/twosv> and turn it on. Google hides the App Passwords page until you do.
+
+**Step 2: Create an app password.** Your normal Gmail password will not work.
+1. Open <https://myaccount.google.com/apppasswords>.
+2. Check that the account at the top right is the one from Step 1.
+3. Enter the name `StyleTrack` and click **Create**.
+4. Copy the 16 letters Google shows.
+
+**Step 3: Create your settings file.** From the `styletrack` folder:
+```bash
+cp .env.mail.example .env.mail
+```
+Open `.env.mail`, replace `your-address@gmail.com` with your Gmail address, and paste the app password after
+`MAIL_PASSWORD=`. **Remove the spaces**: Google shows `abcd efgh ijkl mnop`, the file needs `abcdefghijklmnop`.
+Git ignores this file. Never commit the password or share it.
+
+**Step 4: Give every staff account an email.** Staff without one are refused at login with a `403`. In pgAdmin, open
+**Tools > Query Tool** on the local database. This lists who still needs one:
+```sql
+SELECT username, full_name, role FROM users
+WHERE role <> 'CUSTOMER' AND active AND (email IS NULL OR email = '');
+```
+Run this for each person, with their real address:
+```sql
+UPDATE users SET email = 'name@example.com' WHERE username = 'their_username';
+```
+
+**Step 5: Start the backend with the settings.** From the `styletrack` folder:
+```bash
+set -a; source .env.mail; set +a; mvn spring-boot:run
+```
+Run it this way every time. Settings are read only at startup, so restart the backend after changing `.env.mail`.
+Do not `source .env` here: its database password and port are for Docker.
+
+**Step 6: Start the web app.** From `StyleTrack-FE/styletrack-web`:
+```bash
+VITE_API_TARGET=http://localhost:8082 npm run dev
+```
+
+**Step 7: Test it.** Log in on the web app. After the password, the **Check your email** screen appears. Find the email
+**Your StyleTrack login code** (check spam too) and enter the 6 digits. The code lasts 5 minutes.
+
+### If the code does not arrive
+| What you see | Cause | Fix |
+|---|---|---|
+| `SMTP is not configured. Login code for ...` in the backend console | The backend started without the settings | Stop it and use the Step 5 command. Until then you can copy the code from this line |
+| `Could not send a login code: Authentication failed` | Gmail refused the login | Check the spaces are gone from `MAIL_PASSWORD`, and that the app password belongs to `MAIL_USERNAME`. If it still fails, create a new app password |
+| Google says the setting is not available for your account | 2-Step Verification is off, or only passkeys or security keys are set up | Finish Step 1 and add a phone number or authenticator app |
+| `403` "No email address is on file" | The account has no email | Do Step 4 |
+| `423` "This account is locked" | Three wrong passwords | Wait 15 minutes, or the Super Admin unlocks it |
+
+### Using Docker instead
+Put the same `MAIL_*` and `ADMIN_EMAIL` lines in `.env`, then run `docker compose up -d --build`. The Docker API has its
+own empty database, reachable from this machine on `localhost:5433` with the `DB_PASSWORD` from `.env`. The local
+development database is on `localhost:5432`.
+
 ## Authentication
-`POST /api/auth/login` `{ "username": "...", "password": "..." }` → `{ "token": "..." }`
+`POST /api/auth/login` `{ "username": "...", "password": "..." }`
+
+- **Customers** get `{ "token": "..." }` straight away.
+- **Super Admin, Admin and Stylist** get `{ "otpRequired": true, "challengeId": "...", "otpSentTo": "j***@example.com",
+  "otpExpiresInSeconds": 300 }` and a 6-digit code by email. Finish with `POST /api/auth/login/verify-otp`
+  `{ "challengeId": "...", "code": "123456" }`, which returns the token. `POST /api/auth/login/resend-otp`
+  `{ "challengeId": "..." }` sends a new code. Three wrong codes cancel the challenge and the user signs in again.
+  These accounts need an email address: without one, login is refused with `403`.
+
+**Lockout:** three wrong passwords lock an Admin or Stylist account for 15 minutes (`423 Locked`, correct password
+included). `PUT /api/users/{id}/unlock` or a password reset by the Super Admin lifts it sooner. Super Admin and customer
+accounts never lock.
+
 Send `Authorization: Bearer <token>` on every other request. `GET /api/auth/me` returns the current user.
 
 ## Role access
@@ -64,6 +143,40 @@ Send `Authorization: Bearer <token>` on every other request. `GET /api/auth/me` 
 | Loyalty: manual adjust | ✔ | – | – |
 | Recommendations | full | full | view |
 | Reports (`/api/reports/*`) | ✔ | – | – |
+
+## Notification bell (web app)
+`GET /api/notifications`, `/unread-count`, `PUT /{id}/seen`, `/seen-all`. Everyone sees only their own.
+
+| Event | Super Admin / Admin | Stylist on the booking |
+|---|---|---|
+| Customer books in the app | ✔ | ✔ |
+| Staff creates a booking | – | ✔ |
+| Customer moves or cancels | ✔ | ✔ |
+| Staff moves or cancels | – | ✔ (the old stylist too, if it changes hands) |
+| Online payment received | ✔ | – |
+
+## Customer archive
+`DELETE /api/customers/{id}?reason=...` never removes the customer. It moves them to the archive, disables their app
+login and writes a backtrack record with who, when, why and a snapshot of the customer. History and points are kept.
+
+- `GET /api/customers/archived?q=` deleted customers (they no longer appear in `GET /api/customers`)
+- `PUT /api/customers/{id}/reactivate` restores one, also recorded
+- `GET /api/customers/archive-records?customerId=` the backtrack (Super Admin); also in Log Reports
+
+## One-year archive (backlog)
+Every night, records older than `ARCHIVE_RETENTION_MONTHS` are flagged as archived. Nothing is deleted.
+
+| Data | Archived when | Leaves | Still there |
+|---|---|---|---|
+| Sales (appointments) | completed and paid, or rejected/cancelled | `GET /api/appointments` | reports, dashboards, customer history, `GET /{id}` |
+| Staff accounts | Admin/Stylist inactive for the whole period | `GET /api/users` | editing by id; reactivating un-archives |
+| Stylists | inactive for the whole period | `GET /api/stylists` | booking history; reactivating un-archives |
+| Activity logs | older than the period | `GET /api/log-reports` | `GET /api/archive/activity-logs` |
+
+Unpaid completed services, unfinished bookings, active staff and the Super Admin are never archived. Treatment records
+and the loyalty ledger stay live.
+
+Super Admin only: `GET /api/archive/summary|sales|staff|stylists|activity-logs`, `POST /api/archive/run` (run it now).
 
 ## Main endpoints
 - `GET/POST /api/appointments`, `PUT /{id}/accept|reject|cancel|complete|reschedule|payment`, `GET /home-service`

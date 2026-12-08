@@ -59,7 +59,7 @@ class OnlinePaymentIntegrationTest {
                 "name", "Hair Color", "price", 1800.50, "durationMinutes", 60, "homeServiceAvailable", false))
                 .andExpect(status().isCreated()));
         long stylistId = id(send(post("/api/stylists"), admin, Map.of(
-                "fullName", "Aira Cruz", "username", "aira", "password", "Stylist@123")).andExpect(status().isCreated()));
+                "fullName", "Aira Cruz", "email", "aira@example.com", "username", "aira", "password", "Stylist@123")).andExpect(status().isCreated()));
         for (DayOfWeek day : DayOfWeek.values()) {
             send(post("/api/stylists/" + stylistId + "/schedules"), admin, Map.of(
                     "dayOfWeek", day.name(), "startTime", "09:00", "endTime", "18:00",
@@ -156,7 +156,7 @@ class OnlinePaymentIntegrationTest {
                 "name", "Haircut", "price", 350, "durationMinutes", 30, "homeServiceAvailable", false))
                 .andExpect(status().isCreated()));
         long stylistId = id(send(post("/api/stylists"), admin, Map.of(
-                "fullName", "Leo Reyes", "username", "leo", "password", "Stylist@123")).andExpect(status().isCreated()));
+                "fullName", "Leo Reyes", "email", "leo@example.com", "username", "leo", "password", "Stylist@123")).andExpect(status().isCreated()));
         for (DayOfWeek day : DayOfWeek.values()) {
             send(post("/api/stylists/" + stylistId + "/schedules"), admin, Map.of(
                     "dayOfWeek", day.name(), "startTime", "09:00", "endTime", "18:00",

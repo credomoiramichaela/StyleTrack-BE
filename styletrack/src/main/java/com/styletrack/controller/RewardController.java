@@ -36,20 +36,20 @@ public class RewardController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public RewardDto.Response create(@Valid @RequestBody RewardDto.Request request) {
         return rewardService.create(request);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public RewardDto.Response update(@PathVariable Long id, @Valid @RequestBody RewardDto.Request request) {
         return rewardService.update(id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
     public void deactivate(@PathVariable Long id) {
         rewardService.deactivate(id);
     }
